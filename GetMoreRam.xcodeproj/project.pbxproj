@@ -122,7 +122,7 @@
 			mainGroup = 173496E72D847E82007994DB;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				4E9544CF30558D4400540EF8 /* XCRemoteSwiftPackageReference "SideSign" */,
+				4E9544CF30558D4400540EF8 /* XCLocalSwiftPackageReference "Dependencies/SideSign" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 173496F12D847E82007994DB /* Products */;
@@ -361,21 +361,17 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		4E9544CF30558D4400540EF8 /* XCRemoteSwiftPackageReference "SideSign" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/SideStore/SideSign.git";
-			requirement = {
-				branch = main;
-				kind = branch;
-			};
+/* Begin XCLocalSwiftPackageReference section */
+		4E9544CF30558D4400540EF8 /* XCLocalSwiftPackageReference "Dependencies/SideSign" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Dependencies/SideSign;
 		};
-/* End XCRemoteSwiftPackageReference section */
+/* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		4E9544D030558D4400540EF8 /* SideSign */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 4E9544CF30558D4400540EF8 /* XCRemoteSwiftPackageReference "SideSign" */;
+			package = 4E9544CF30558D4400540EF8 /* XCLocalSwiftPackageReference "Dependencies/SideSign" */;
 			productName = SideSign;
 		};
 /* End XCSwiftPackageProductDependency section */

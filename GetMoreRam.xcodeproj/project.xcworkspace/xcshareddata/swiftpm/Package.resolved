@@ -1,5 +1,4 @@
 {
-  "originHash" : "07b7f4bee2b1cbc0e1b5c641eb69b37acc122dea21a3f56af6012ee2b623cd61",
   "pins" : [
     {
       "identity" : "anisettekit",
@@ -38,15 +37,6 @@
       }
     },
     {
-      "identity" : "sidesign",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/SideStore/SideSign.git",
-      "state" : {
-        "branch" : "main",
-        "revision" : "752d1ef602aa792a432ffa1e71646dc1ecf7363c"
-      }
-    },
-    {
       "identity" : "swift-asn1",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-asn1.git",
@@ -65,5 +55,5 @@
       }
     }
   ],
-  "version" : 3
+  "version" : 2
 }
