@@ -364,7 +364,7 @@
 /* Begin XCRemoteSwiftPackageReference section */
 		4E9544CF30558D4400540EF8 /* XCRemoteSwiftPackageReference "SideSign" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/SideStore/SideSign.git";
+			repositoryURL = "https://github.com/LiveContainer/SideSign.git";
 			requirement = {
 				branch = main;
 				kind = branch;
