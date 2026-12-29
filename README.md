@@ -15,3 +15,5 @@ A simple [SideSign](https://github.com/SideStore/SideSign) wrapper app that allo
 SideStore - For SideSign.
 
 Stossy11 - For the original StosSign integration.
+
+itzzArshad & BariStore - For the sign-in retry fixes (MIT, see `LICENSE-BariStore`).

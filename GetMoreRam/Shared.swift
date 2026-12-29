@@ -82,53 +82,288 @@ extension String: @retroactive LocalizedError {
 }
 
 class SharedModel: ObservableObject {
+    static let defaultAnisetteServerURL = "https://ani.sidestore.io"
+    static let legacyDefaultAnisetteClientInfo = "<MacBookPro13,3> <Mac OS X;10.12.6;16G29> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+    static let defaultAnisetteClientInfo = SignInClient.currentMac.clientInfo
+    static let defaultAnisetteUA = SignInClient.currentMac.userAgent
+    static let serverListSourceURL = URL(string: "https://servers.sidestore.io/servers.json")!
+    static let preferredSignInServers = [
+        "https://ani.sidestore.io",
+        "https://new.ani.sidestore.io",
+        "https://mac-ani.jkcoxson.com",
+        "https://ani.sidestore.app",
+        "https://ani.sidestore.zip",
+        "https://ani.846969.xyz"
+    ]
+
     @Published var isLogin = false
-    @AppStorage("AnisetteServer") var anisetteServerURL = "https://new.ani.sidestore.io"
-    @AppStorage("AnisetteClientInfo") var anisetteClientInfo = "<MacBookPro13,3> <Mac OS X;10.12.6;16G29> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
-    @AppStorage("AnisetteUA") var anisetteUA = "akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0"
+    @AppStorage("AnisetteServer") var anisetteServerURL = SharedModel.defaultAnisetteServerURL
+    @AppStorage("AnisetteClientInfo") var anisetteClientInfo = SharedModel.defaultAnisetteClientInfo
+    @AppStorage("AnisetteUA") var anisetteUA = SharedModel.defaultAnisetteUA
+    @AppStorage("SignInAnisetteClientInfo") var signInAnisetteClientInfo = ""
+    @AppStorage("SignInAnisetteUserAgent") var signInAnisetteUserAgent = ""
     var anisetteHeader: AnisetteRequestHeaders?
     var session: Session?
     var account: Account?
     var team: Team?
+
+    var signInClient: SignInClient? {
+        get {
+            let info = signInAnisetteClientInfo.trimmingCharacters(in: .whitespacesAndNewlines)
+            let agent = signInAnisetteUserAgent.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !info.isEmpty, !agent.isEmpty else { return nil }
+            return SignInClient(clientInfo: info, userAgent: agent)
+        }
+        set {
+            signInAnisetteClientInfo = newValue?.clientInfo ?? ""
+            signInAnisetteUserAgent = newValue?.userAgent ?? ""
+        }
+    }
+
+    func customClient() -> SignInClient? {
+        let rawInfo = anisetteClientInfo.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rawInfo.isEmpty else { return nil }
+        let rawUA = anisetteUA.trimmingCharacters(in: .whitespacesAndNewlines)
+        let client = SignInClient(
+            clientInfo: rawInfo,
+            userAgent: rawUA.isEmpty ? SignInClient.currentMac.userAgent : rawUA
+        )
+        if client.clientInfo == SignInClient.currentMac.clientInfo ||
+            client.clientInfo == Self.legacyDefaultAnisetteClientInfo ||
+            client.clientInfo == signInClient?.clientInfo ||
+            client.usesAndroidADI {
+            return nil
+        }
+        return client
+    }
+
+    func resetAnisetteSettings() {
+        anisetteServerURL = Self.defaultAnisetteServerURL
+        anisetteClientInfo = Self.defaultAnisetteClientInfo
+        anisetteUA = Self.defaultAnisetteUA
+        signInClient = nil
+        anisetteHeader = nil
+        AnisetteDataManager.shared.clearCache()
+    }
+}
+
+struct SignInIdentity: Sendable {
+    let identifier: UUID
+    let adiBlob: Data
 }
 
 class DataManager {
     static let shared = DataManager()
     let model = SharedModel()
-    
-    public static func fetchAnisetteData(logger: (((String) async->Void))? = nil ) async throws -> AnisetteData {
-        let server = DataManager.shared.model.anisetteServerURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: server), url.host != nil,
-              let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme) else {
+
+    static func normalizedServerURL(from raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let url = URL(string: trimmed),
+              url.host != nil,
+              let scheme = url.scheme?.lowercased(),
+              ["https", "http"].contains(scheme) else {
+            return nil
+        }
+        return url
+    }
+
+    private static func serverDedupeKey(for url: URL) -> String {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return url.absoluteString.lowercased()
+        }
+        let lowerScheme = components.scheme?.lowercased()
+        let lowerHost = components.host?.lowercased()
+        let normalizedPath = components.path.replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
+        components.scheme = lowerScheme
+        components.host = lowerHost
+        components.path = normalizedPath
+        return components.url?.absoluteString ?? url.absoluteString.lowercased()
+    }
+
+    private static func fetchActiveServerURLs() async -> [URL] {
+        var request = URLRequest(url: SharedModel.serverListSourceURL)
+        request.timeoutInterval = 8
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let httpResp = response as? HTTPURLResponse,
+              httpResp.isSuccess,
+              let serverData = try? JSONDecoder().decode(AnisetteServerData.self, from: data) else {
+            return []
+        }
+
+        return serverData.servers
+            .filter { !$0.isHidden }
+            .compactMap { normalizedServerURL(from: $0.address) }
+    }
+
+    static func signInServers(selectedServerURL: String) async -> [URL] {
+        let preferred = SharedModel.preferredSignInServers.compactMap { normalizedServerURL(from: $0) }
+        let preferredKeys = Set(preferred.map(serverDedupeKey(for:)))
+
+        var active = await fetchActiveServerURLs()
+        if active.isEmpty {
+            active = preferred
+        }
+        let activeKeys = Set(active.map(serverDedupeKey(for:)))
+
+        var ordered: [URL] = []
+        var seen = Set<String>()
+
+        func appendUnique(_ url: URL) {
+            let key = serverDedupeKey(for: url)
+            if seen.insert(key).inserted {
+                ordered.append(url)
+            }
+        }
+
+        if let selected = normalizedServerURL(from: selectedServerURL) {
+            appendUnique(selected)
+        }
+        for url in preferred where activeKeys.contains(serverDedupeKey(for: url)) {
+            appendUnique(url)
+        }
+        for url in active where !preferredKeys.contains(serverDedupeKey(for: url)) {
+            appendUnique(url)
+        }
+        for url in preferred {
+            appendUnique(url)
+        }
+        return ordered
+    }
+
+    static func fetchAnisetteForSignIn(_ attempt: SignInAttempt) async throws -> (data: AnisetteData, identity: SignInIdentity) {
+        let keychain = Keychain.shared
+        var identifier = UUID()
+        var savedBlob: Data?
+        if attempt.reusesSavedIdentity,
+           let savedIdentifier = keychain.anisetteDeviceIdentifier,
+           let encodedBlob = keychain.adiPb,
+           let blob = Data(base64Encoded: encodedBlob),
+           !blob.isEmpty {
+            identifier = savedIdentifier
+            savedBlob = blob
+        }
+
+        var headers = AnisetteRequestHeaders().with {
+            $0.clientInfo = attempt.client.clientInfo
+            $0.userAgent = attempt.client.userAgent
+        }
+        let signInSerial = headers.serialNumber ?? AnisetteConstants.defaultSerialNumber
+        if savedBlob == nil && attempt.sendsSetUpSerial && headers.serialNumber == nil {
+            headers.serialNumber = SignInFailover.setUpSerial
+        }
+
+        let manager = AnisetteDataManager.shared
+        manager.clearCache()
+        var (data, newBlob) = try await manager.fetchAnisetteData(
+            mode: .remote(server: attempt.server),
+            identifier: identifier,
+            existingAdiBlob: savedBlob,
+            headers: headers
+        )
+        // Only provisioning needs the placeholder serial; sign-in and later requests send the usual one.
+        data.serialNumber = signInSerial
+        guard let blob = newBlob ?? savedBlob else {
+            throw SideSign.AnisetteError.invalidAnisetteData
+        }
+        return (data, SignInIdentity(identifier: identifier, adiBlob: blob))
+    }
+
+    @MainActor
+    static func saveSignInIdentity(_ identity: SignInIdentity, from attempt: SignInAttempt) {
+        let keychain = Keychain.shared
+        keychain.identifier = withUnsafeBytes(of: identity.identifier.uuid) { Data($0).base64EncodedString() }
+        keychain.adiPb = identity.adiBlob.base64EncodedString()
+
+        let model = DataManager.shared.model
+        model.signInClient = attempt.client
+        model.anisetteServerURL = attempt.server.absoluteString
+        model.anisetteClientInfo = attempt.client.clientInfo
+        model.anisetteUA = attempt.client.userAgent
+        model.anisetteHeader = AnisetteRequestHeaders().with {
+            $0.clientInfo = attempt.client.clientInfo
+            $0.userAgent = attempt.client.userAgent
+        }
+        AnisetteDataManager.shared.clearCache()
+    }
+
+    public static func fetchAnisetteData(logger: (((String) async -> Void))? = nil) async throws -> AnisetteData {
+        let (serverRaw, clientInfoRaw, userAgentRaw, fallbackClient) = await MainActor.run {
+            let model = DataManager.shared.model
+            return (
+                model.anisetteServerURL,
+                model.anisetteClientInfo,
+                model.anisetteUA,
+                model.signInClient ?? .currentMac
+            )
+        }
+
+        guard let url = normalizedServerURL(from: serverRaw) else {
             throw AnisetteError.invalidURL
         }
         await logger?("Anisette URL: \(url.absoluteString)\n")
 
+        let trimmedInfo = clientInfoRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedUA = userAgentRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedClientInfo = SignInClient.normalize(trimmedInfo.isEmpty ? fallbackClient.clientInfo : trimmedInfo)
+        let resolvedUA = trimmedUA.isEmpty ? fallbackClient.userAgent : trimmedUA
+
         let keychain = Keychain.shared
         let savedIdentifier = keychain.anisetteDeviceIdentifier
         let identifier = savedIdentifier ?? UUID()
-        let savedBlob = savedIdentifier == nil ? nil : keychain.adiPb.flatMap { Data(base64Encoded: $0) }
-        let manager = AnisetteDataManager(mode: .remote(server: url))
-
-        let result: (data: AnisetteData, newAdiBlob: Data?)
-        let headers = AnisetteRequestHeaders().with {
-            $0.clientInfo = DataManager.shared.model.anisetteClientInfo
-            $0.userAgent = DataManager.shared.model.anisetteUA
+        let savedBlob: Data? = savedIdentifier == nil ? nil : keychain.adiPb.flatMap {
+            let decoded = Data(base64Encoded: $0)
+            return decoded?.isEmpty == false ? decoded : nil
         }
-        DataManager.shared.model.anisetteHeader = headers
+
+        let baseHeaders = AnisetteRequestHeaders().with {
+            $0.clientInfo = resolvedClientInfo
+            $0.userAgent = resolvedUA
+        }
+        let signInSerial = baseHeaders.serialNumber ?? AnisetteConstants.defaultSerialNumber
+        await MainActor.run {
+            DataManager.shared.model.anisetteHeader = baseHeaders
+        }
+
+        let manager = AnisetteDataManager.shared
+        var requestHeaders = baseHeaders
+        if savedBlob == nil && requestHeaders.serialNumber == nil {
+            requestHeaders.serialNumber = SignInFailover.setUpSerial
+            manager.clearCache()
+        }
+
+        var result: (data: AnisetteData, newAdiBlob: Data?)
+        var effectiveIdentifier = identifier
         do {
-            result = try await manager.fetchAnisetteData(identifier: identifier, existingAdiBlob: savedBlob, headers: headers)
-            
+            result = try await manager.fetchAnisetteData(
+                mode: .remote(server: url),
+                identifier: identifier,
+                existingAdiBlob: savedBlob,
+                headers: requestHeaders
+            )
         } catch SideSign.AnisetteError.badServerResponse(_, let payload)
             where savedBlob != nil && payload.contains("-45061") && !Task.isCancelled {
             await logger?("Anisette provisioning expired. Retrying…\n")
-            keychain.adiPb = nil
-            result = try await manager.fetchAnisetteData(identifier: identifier, headers: headers)
+            effectiveIdentifier = UUID()
+            var retryHeaders = baseHeaders
+            if retryHeaders.serialNumber == nil {
+                retryHeaders.serialNumber = SignInFailover.setUpSerial
+            }
+            manager.clearCache()
+            result = try await manager.fetchAnisetteData(
+                mode: .remote(server: url),
+                identifier: effectiveIdentifier,
+                existingAdiBlob: nil,
+                headers: retryHeaders
+            )
         }
 
+        result.data.serialNumber = signInSerial
         guard !Task.isCancelled else { throw CancellationError() }
         if let newBlob = result.newAdiBlob {
-            keychain.identifier = withUnsafeBytes(of: identifier.uuid) { Data($0).base64EncodedString() }
+            keychain.identifier = withUnsafeBytes(of: effectiveIdentifier.uuid) { Data($0).base64EncodedString() }
             keychain.adiPb = newBlob.base64EncodedString()
         }
         await logger?("Successfully fetched Anisette data\n")

@@ -73,6 +73,10 @@ struct SettingsView: View {
                 Button("Fetch From Anisette Server") {
                     Task { await fetchClientInfo() }
                 }
+                Button("Reset to Defaults") {
+                    sharedModel.resetAnisetteSettings()
+                }
+                .disabled(viewModel.isLoginInProgress)
             } header: {
                 Text("Anisette Server Settings")
             }
@@ -150,6 +154,14 @@ struct SettingsView: View {
                         Task{ await loginButtonClicked() }
                     }
                     .disabled(continueButtonDisabled)
+                    if viewModel.isLoginInProgress && !viewModel.signInStatus.isEmpty {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text(viewModel.signInStatus)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 
                 Section {
@@ -312,6 +324,8 @@ struct SettingsView: View {
         sharedModel.account = nil
         sharedModel.team = nil
         sharedModel.isLogin = false
+        sharedModel.signInClient = nil
+        AnisetteDataManager.shared.clearCache()
         viewModel.availableTeams = []
         viewModel.teamSelectionShow = false
         email = ""
@@ -388,6 +402,8 @@ struct SettingsView: View {
         sharedModel.account = nil
         sharedModel.team = nil
         sharedModel.isLogin = false
+        sharedModel.signInClient = nil
+        AnisetteDataManager.shared.clearCache()
         viewModel.availableTeams = []
         viewModel.teamSelectionShow = false
         email = account.email
@@ -459,7 +475,7 @@ struct SettingsView: View {
             return
         }
         if let fetchedClientInfo = json["client_info"] {
-            sharedModel.anisetteClientInfo = fetchedClientInfo
+            sharedModel.anisetteClientInfo = SignInClient.normalize(fetchedClientInfo)
         }
         if let fetchedUA = json["user_agent"] {
             sharedModel.anisetteUA = fetchedUA
