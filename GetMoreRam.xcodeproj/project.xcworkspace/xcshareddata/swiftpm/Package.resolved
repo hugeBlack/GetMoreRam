@@ -37,6 +37,15 @@
       }
     },
     {
+      "identity" : "sidesign",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/LiveContainer/SideSign.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "7167e5d4521d8c15cc2161d5d9e031bfb267da04"
+      }
+    },
+    {
       "identity" : "swift-asn1",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-asn1.git",
