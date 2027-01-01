@@ -7,6 +7,7 @@
 import SwiftUI
 import SideSign
 import AnisetteKit
+import CryptoKit
 
 class AlertHelper<T> : ObservableObject {
     @Published var show = false
@@ -83,9 +84,15 @@ extension String: @retroactive LocalizedError {
 
 class SharedModel: ObservableObject {
     @Published var isLogin = false
-    @AppStorage("AnisetteServer") var anisetteServerURL = "https://new.ani.sidestore.io"
-    @AppStorage("AnisetteClientInfo") var anisetteClientInfo = "<MacBookPro13,3> <Mac OS X;10.12.6;16G29> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
-    @AppStorage("AnisetteUA") var anisetteUA = "akd/1.0 CFNetwork/811.5.4 Darwin/16.7.0"
+    @AppStorage("AnisetteServer") var anisetteServerURL = "https://ani.iloader.app"
+    @AppStorage("AnisetteClientInfo") var anisetteClientInfo = "<MacBookPro17,1> <Mac OS X;27.2.1;26B131> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+    @AppStorage("AnisetteUA") var anisetteUA = "akd/1.0 CFNetwork/3896.200.61 Darwin/27.2.0"
+    @AppStorage("GSAXcodeVersion") var gsaXcodeVersion = "27.0 (27A5218g)"
+    @AppStorage("GSAClientAppName") var gsaClientAppName = "isideload"
+    @AppStorage("GSAClientBundleID") var gsaClientBundleID = "me.nabdev.isideload"
+    @AppStorage("GSASELNO") var gsaSELNO = "C02000010000"
+    
+    
     var anisetteHeader: AnisetteRequestHeaders?
     var session: Session?
     var account: Account?
@@ -111,7 +118,12 @@ class DataManager {
         let manager = AnisetteDataManager(mode: .remote(server: url))
 
         let result: (data: AnisetteData, newAdiBlob: Data?)
+        let identifierBytes = withUnsafeBytes(of: identifier.uuid) { Data($0) }
         let headers = AnisetteRequestHeaders().with {
+            $0.deviceID = identifier.uuidString.lowercased()
+            $0.localUserID = SHA256.hash(data: identifierBytes).map { String(format: "%02x", $0) }.joined()
+            // Use the same remote V3 client profile for provisioning and GrandSlam.
+            $0.serialNumber = DataManager.shared.model.gsaSELNO
             $0.clientInfo = DataManager.shared.model.anisetteClientInfo
             $0.userAgent = DataManager.shared.model.anisetteUA
         }
@@ -128,7 +140,7 @@ class DataManager {
 
         guard !Task.isCancelled else { throw CancellationError() }
         if let newBlob = result.newAdiBlob {
-            keychain.identifier = withUnsafeBytes(of: identifier.uuid) { Data($0).base64EncodedString() }
+            keychain.identifier = identifierBytes.base64EncodedString()
             keychain.adiPb = newBlob.base64EncodedString()
         }
         await logger?("Successfully fetched Anisette data\n")

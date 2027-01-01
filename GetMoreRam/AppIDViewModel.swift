@@ -60,7 +60,7 @@ class AppIDViewModel : ObservableObject {
         
         let ids = try await DeveloperPortal.shared.fetchAppIDs(for: team, session: session)
         if ids.isEmpty {
-            throw "No App ID was found. Are you logged into the wrong account?"
+            throw "No App ID was found. Are you logged into the correct account?"
         }
         
         await MainActor.run {

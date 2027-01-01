@@ -1,5 +1,5 @@
 {
-  "originHash" : "07b7f4bee2b1cbc0e1b5c641eb69b37acc122dea21a3f56af6012ee2b623cd61",
+  "originHash" : "5bfc44b7abdbd1c7d7ce92e208c69f9fddb21c05284204a47f6a31f56da8e91b",
   "pins" : [
     {
       "identity" : "anisettekit",
@@ -40,10 +40,10 @@
     {
       "identity" : "sidesign",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/SideStore/SideSign.git",
+      "location" : "https://github.com/LiveContainer/SideSign.git",
       "state" : {
         "branch" : "main",
-        "revision" : "752d1ef602aa792a432ffa1e71646dc1ecf7363c"
+        "revision" : "7167e5d4521d8c15cc2161d5d9e031bfb267da04"
       }
     },
     {

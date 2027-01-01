@@ -68,19 +68,26 @@ class LoginViewModel: ObservableObject {
         }
 
         do {
-            DeveloperPortal.shared.customHeaders.grandSlam.userAgent = DataManager.shared.model.anisetteUA
-            DeveloperPortal.shared.customHeaders.appleAuth.userAgent = DataManager.shared.model.anisetteUA
-            
             let anisetteData = try await DataManager.fetchAnisetteData { msg in
                 await MainActor.run {
                     self.logs += msg
                 }
             }
-            let authentication = try await DeveloperPortal.shared.authenticate(
+            guard !isAuthenticationCancellationRequested else { throw CancellationError() }
+            let configuration = URLSessionConfiguration.default
+            configuration.protocolClasses = [GrandSlamProtocol.self] + (configuration.protocolClasses ?? [])
+            let session = URLSession(configuration: configuration)
+            defer { session.invalidateAndCancel() }
+
+            var headers = DeveloperPortal.shared.customHeaders
+            headers.grandSlam.userAgent = anisetteData.userAgent
+            headers.appleAuth.userAgent = anisetteData.userAgent
+            let portal = DeveloperPortal(session: session, customHeaders: headers)
+            let authentication = try await portal.authenticate(
                 appleID: appleID,
                 password: password,
                 anisetteData: anisetteData,
-                xcodeVersion: "26.0",
+                xcodeVersion: DataManager.shared.model.gsaXcodeVersion,
                 verificationHandler: { [weak self] request in
                     guard let self else { return .cancel }
                     return await self.respondToVerification(request)
@@ -93,7 +100,7 @@ class LoginViewModel: ObservableObject {
 
             logs += "Successfully signed in\n"
 
-            let teams = try await DeveloperPortal.shared.fetchTeams(
+            let teams = try await portal.fetchTeams(
                 for: authentication.account,
                 session: authentication.session
             )

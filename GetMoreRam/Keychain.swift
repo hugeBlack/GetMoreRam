@@ -81,6 +81,12 @@ public class Keychain
     @KeychainItem(key: "adiPb")
     public var adiPb: String?
 
+    func clearAnisette() {
+        adiPb = nil
+        identifier = nil
+        keychain.set(nil as Data?, for: "adiPb")
+    }
+
     var anisetteDeviceIdentifier: UUID? {
         guard let identifier else { return nil }
         if let uuid = UUID(uuidString: identifier) {

@@ -24,57 +24,77 @@ struct SettingsView: View {
     @State private var sideStoreFilePasswordShow = false
     @State private var sideStoreFilePassword = ""
     @State private var pendingSideStoreAccountData: Data?
+    
+    @Environment(\.colorScheme) private var colorScheme
 
 
     var body: some View {
-        Form {
-
-            Section {
-                if sharedModel.isLogin {
-                    HStack {
-                        Text("Email")
-                        Spacer()
-                        Text(email)
-                    }
-                    HStack {
-                        Text("Team ID")
-                        Spacer()
-                        Text(teamId)
-                    }
-                } else {
-                    Button("Sign in") {
-                        viewModel.loginModalShow = true
-                    }
-                    
-                    Button("Import SideStore Account") {
-                        isImportingSideStoreAccount = true
-                    }
-                    .disabled(viewModel.isLoginInProgress)
-                }
-            } header: {
-                Text("Account")
-            } footer: {
-                Text("If you use SideStore and are already signed in, please also try exporting SideStore Account from SideStore settings and import it here to sign in. SideStore 0.6.4+ required.")
-            }
-
-            Section {
-                Button("Clean Up Keychain") {
-                    cleanUp()
-                }
-            } footer: {
-                Text("If something went wrong during signing in, please try to clean up the keychain, repoen the app and try again.")
-            }
-            
-            Section {
-                headerFieldRow(title: "Server URL", headerKey: "", text: $sharedModel.anisetteServerURL, placeholder: "https://....", isMultiline: true)
-                headerFieldRow(title: "Client Info", headerKey: "", text: $sharedModel.anisetteClientInfo, placeholder: "<MacBookPro> ...", isMultiline: true)
-                headerFieldRow(title: "User Agent", headerKey: "", text: $sharedModel.anisetteUA, placeholder: "akd/1.0 ...", isMultiline: true)
+        NavigationStack {
+            Form {
                 
-                Button("Fetch From Anisette Server") {
-                    Task { await fetchClientInfo() }
+                Section {
+                    if sharedModel.isLogin {
+                        HStack {
+                            Text("Email")
+                            Spacer()
+                            Text(email)
+                        }
+                        HStack {
+                            Text("Team ID")
+                            Spacer()
+                            Text(teamId)
+                        }
+                    } else {
+                        Button("Sign in") {
+                            viewModel.loginModalShow = true
+                        }
+                        
+                        Button("Import SideStore Account") {
+                            isImportingSideStoreAccount = true
+                        }
+                        .disabled(viewModel.isLoginInProgress)
+                    }
+                } header: {
+                    Text("Account")
+                } footer: {
+                    Text("If you use SideStore and are already signed in, please also try exporting SideStore Account from SideStore settings and import it here to sign in. SideStore 0.7.0+ required.")
                 }
-            } header: {
-                Text("Anisette Server Settings")
+                
+                Section {
+                    NavigationLink {
+                        Form {
+                            Section {
+                                headerFieldRow(title: "Server URL", headerKey: "", text: $sharedModel.anisetteServerURL, placeholder: "https://....", isMultiline: true)
+                                headerFieldRow(title: "Client Info", headerKey: "", text: $sharedModel.anisetteClientInfo, placeholder: "<MacBookPro> ...", isMultiline: true)
+                                headerFieldRow(title: "User Agent", headerKey: "", text: $sharedModel.anisetteUA, placeholder: "akd/1.0 ...", isMultiline: true)
+                                
+                                Button("Fetch From Anisette Server") {
+                                    Task { await fetchClientInfo() }
+                                }
+                            } header: {
+                                Text("Anisette Server Settings")
+                            }
+                            
+                            Section {
+                                headerFieldRow(title: "X-Apple-Client-App-Name", headerKey: "", text: $sharedModel.gsaClientAppName, placeholder: "...", isMultiline: true)
+                                headerFieldRow(title: "X-Apple-I-Client-Bundle-Id", headerKey: "", text: $sharedModel.gsaClientBundleID, placeholder: "...", isMultiline: true)
+                                headerFieldRow(title: "X-Xcode-Version", headerKey: "", text: $sharedModel.gsaXcodeVersion, placeholder: "27.0 ...", isMultiline: true)
+                                headerFieldRow(title: "X-Apple-I-SRL-NO", headerKey: "", text: $sharedModel.gsaSELNO, placeholder: "C02000010000", isMultiline: true)
+                            }
+                        }
+                        
+                    } label: {
+                        Text("Request Config")
+                    }
+                }
+                
+                Section {
+                    Button("Clean Up Keychain") {
+                        cleanUp()
+                    }
+                } footer: {
+                    Text("If something went wrong during signing in, please try to clean up the keychain, repoen the app and try again.")
+                }
             }
         }
         .scrollDismissesKeyboard(.immediately)
@@ -220,11 +240,10 @@ struct SettingsView: View {
             HStack {
                 Text(title)
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundColor(.white)
                 Spacer()
                 Text(headerKey)
                     .font(.system(size: 11, design: .monospaced))
-                    .foregroundColor(Color.white.opacity(0.45))
+                    .foregroundColor((colorScheme == .dark ? Color.white : Color.black).opacity(0.45))
             }
             
             if isMultiline {
@@ -234,14 +253,14 @@ struct SettingsView: View {
                     .foregroundColor(.primary)
                     .frame(minHeight: 64)
                     .padding(6)
-                    .background(Color.white.opacity(0.06))
+                    .background((colorScheme == .dark ? Color.white : Color.black).opacity(0.06))
                     .cornerRadius(8)
                 #else
                 TextField(placeholder, text: text)
                     .font(.system(size: 13, design: .monospaced))
                     .foregroundColor(.white)
                     .padding(8)
-                    .background(Color.white.opacity(0.06))
+                    .background((colorScheme == .dark ? Color.white : Color.black).opacity(0.06))
                     .cornerRadius(8)
                 #endif
             } else {
@@ -251,7 +270,7 @@ struct SettingsView: View {
                     .autocapitalization(autocapitalization)
                     .disableAutocorrection(true)
                     .padding(8)
-                    .background(Color.white.opacity(0.06))
+                    .background((colorScheme == .dark ? Color.white : Color.black).opacity(0.06))
                     .cornerRadius(8)
             }
         }
@@ -304,8 +323,7 @@ struct SettingsView: View {
     }
     
     func cleanUp() {
-        Keychain.shared.adiPb = nil
-        Keychain.shared.identifier = nil
+        Keychain.shared.clearAnisette()
         Keychain.shared.appleIDPassword = nil
         Keychain.shared.appleIDEmailAddress = nil
         sharedModel.session = nil
